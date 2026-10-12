@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import type { Company, Invoice, PaymentDetail, Receipt } from "@/lib/types";
-import { formatDate, lineTotal, logoUrl, money, totals } from "@/lib/format";
+import { formatDate, isPartialReceipt, lineTotal, logoUrl, money, roundMoney, totals } from "@/lib/format";
 import { accent, accentGradient } from "@/lib/accents";
 import { paymentKind } from "@/lib/payments";
 
@@ -136,9 +136,12 @@ export function InvoiceDocument({
   invoice,
   logoVersion,
   paymentDetails = [],
+  amountPaid = 0,
 }: {
   invoice: Invoice;
   logoVersion?: string;
+  /** Collected so far; when partly paid, the balance replaces the total due. */
+  amountPaid?: number;
   /**
    * The company's enabled payment methods. They live on the profile rather
    * than on the invoice, so a settings change is reflected on every unpaid
@@ -150,6 +153,8 @@ export function InvoiceDocument({
   const a = accent(invoice.accent);
   const t = totals(invoice);
   const paid = invoice.status === "paid";
+  const partlyPaid = !paid && amountPaid > 0;
+  const balance = Math.max(roundMoney(t.total - amountPaid), 0);
 
   return (
     <Paper accentKey={invoice.accent}>
@@ -245,15 +250,21 @@ export function InvoiceDocument({
               value={money(t.tax, invoice.currency)}
             />
           )}
+          {partlyPaid && (
+            <>
+              <TotalRow label="Total" value={money(t.total, invoice.currency)} />
+              <TotalRow label="Amount Paid" value={`− ${money(amountPaid, invoice.currency)}`} />
+            </>
+          )}
           <div
             className="mt-2 flex items-center justify-between rounded-xl px-4 py-3 text-white"
             style={{ background: accentGradient(a.key) }}
           >
             <span className="text-[12px] font-semibold uppercase tracking-wider opacity-90">
-              Total Due
+              {partlyPaid ? "Balance Due" : "Total Due"}
             </span>
             <span className="font-mono text-lg font-bold">
-              {money(t.total, invoice.currency)}
+              {money(partlyPaid ? balance : t.total, invoice.currency)}
             </span>
           </div>
         </div>
@@ -291,6 +302,7 @@ export function ReceiptDocument({
 }) {
   const a = accent(company?.accent ?? "mint");
   const companyLogo = logoUrl(company?.logoVersion);
+  const partial = isPartialReceipt(receipt);
   return (
     <Paper accentKey={company?.accent ?? "mint"}>
       <div className="flex items-start justify-between gap-6">
@@ -325,7 +337,7 @@ export function ReceiptDocument({
       {/* Amount hero */}
       <div className="flex flex-col items-center gap-1 py-3 text-center">
         <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#8a8da0]">
-          Amount Paid
+          {partial ? "Partial Payment" : "Amount Paid"}
         </div>
         <div className="font-mono text-4xl font-black" style={{ color: a.solid }}>
           {money(receipt.amount, receipt.currency)}
@@ -341,6 +353,12 @@ export function ReceiptDocument({
           <MetaRow label="For Invoice" value={receipt.invoiceNumber} />
           <MetaRow label="Payment Method" value={receipt.method} />
           {receipt.reference && <MetaRow label="Reference" value={receipt.reference} />}
+          {partial && (
+            <>
+              <MetaRow label="Invoice Total" value={money(receipt.invoiceTotal ?? 0, receipt.currency)} />
+              <MetaRow label="Balance Remaining" value={money(receipt.balanceDue ?? 0, receipt.currency)} />
+            </>
+          )}
         </div>
       </div>
 
@@ -351,7 +369,11 @@ export function ReceiptDocument({
         <span className="text-[12px] font-semibold uppercase tracking-wider opacity-90">
           Status
         </span>
-        <span className="font-mono text-sm font-bold">PAID IN FULL</span>
+        <span className="font-mono text-sm font-bold">
+          {partial
+            ? `PARTIAL · ${money(receipt.balanceDue ?? 0, receipt.currency)} OUTSTANDING`
+            : "PAID IN FULL"}
+        </span>
       </div>
 
       <div className="mt-8 flex items-center justify-center gap-2 text-[11px] text-[#a7aabb]">

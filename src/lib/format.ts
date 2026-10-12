@@ -1,4 +1,4 @@
-import type { Invoice, LineItem } from "./types";
+import type { Invoice, LineItem, Receipt } from "./types";
 
 export const CURRENCIES: Record<string, { symbol: string; label: string }> = {
   NGN: { symbol: "₦", label: "Nigerian Naira" },
@@ -57,6 +57,31 @@ export function totals(inv: Pick<Invoice, "items" | "taxRate" | "discount">) {
   const tax = taxed * ((Number(inv.taxRate) || 0) / 100);
   const total = taxed + tax;
   return { sub, discount, tax, total };
+}
+
+/** Rounds to whole cents, so float sums like 0.1 + 0.2 settle a balance exactly. */
+export function roundMoney(amount: number) {
+  return Math.round((Number(amount) || 0) * 100) / 100;
+}
+
+/**
+ * What an invoice has collected so far. Payments live on receipts, so the
+ * amount paid is always derived from them rather than stored twice.
+ */
+export function paymentProgress(
+  inv: Pick<Invoice, "id" | "items" | "taxRate" | "discount">,
+  receipts: Pick<Receipt, "invoiceId" | "amount">[],
+) {
+  const total = roundMoney(totals(inv).total);
+  const paid = roundMoney(
+    receipts.reduce((sum, r) => (r.invoiceId === inv.id ? sum + r.amount : sum), 0),
+  );
+  return { total, paid, balance: Math.max(roundMoney(total - paid), 0) };
+}
+
+/** A receipt for less than what was owed. Legacy receipts were all in full. */
+export function isPartialReceipt(rc: Pick<Receipt, "balanceDue">) {
+  return (rc.balanceDue ?? 0) > 0;
 }
 
 export function formatDate(iso: string) {

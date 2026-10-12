@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useStore } from "@/lib/store";
-import { totals, money, formatDate } from "@/lib/format";
+import { totals, money, formatDate, roundMoney } from "@/lib/format";
 import { AnimatedNumber, Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { StatusPill } from "@/components/ui";
 import { accentGradient } from "@/lib/accents";
@@ -21,18 +21,27 @@ export default function Dashboard() {
     let totalPaid = 0;
     let totalOutstanding = 0;
 
+    // Part-paid invoices count their receipts as collected and the rest as
+    // outstanding, so one pass over receipts beats a filter per invoice.
+    const paidByInvoice = new Map<string, number>();
+    for (const r of receipts) {
+      paidByInvoice.set(r.invoiceId, (paidByInvoice.get(r.invoiceId) ?? 0) + r.amount);
+    }
+
     for (const inv of invoices) {
       const { total } = totals(inv);
       if (inv.status === "paid") {
         paidCount += 1;
         totalPaid += total;
       } else {
+        const collected = inv.status === "partial" ? (paidByInvoice.get(inv.id) ?? 0) : 0;
         openCount += 1;
-        totalOutstanding += total;
+        totalPaid += collected;
+        totalOutstanding += Math.max(roundMoney(total - collected), 0);
       }
     }
     return { paidCount, openCount, totalPaid, totalOutstanding };
-  }, [invoices]);
+  }, [invoices, receipts]);
 
   const recent = useMemo(() => invoices.slice(0, 5), [invoices]);
   const latestReceipts = useMemo(() => receipts.slice(0, 5), [receipts]);

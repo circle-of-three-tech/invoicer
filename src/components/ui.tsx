@@ -14,6 +14,11 @@ export function StatusPill({ status }: { status: InvoiceStatus }) {
       dot: "#d99a15",
       cls: "text-[#b7791f] bg-[#d99a15]/10 border-[#d99a15]/30",
     },
+    partial: {
+      label: "Part paid",
+      dot: "#3b82f6",
+      cls: "text-[#2563eb] bg-[#3b82f6]/10 border-[#3b82f6]/30",
+    },
     paid: {
       label: "Paid",
       dot: "#12a366",

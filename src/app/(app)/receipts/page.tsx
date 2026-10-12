@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useStore } from "@/lib/store";
-import { formatDate, money } from "@/lib/format";
+import { formatDate, isPartialReceipt, money } from "@/lib/format";
 import { Reveal } from "@/components/motion";
 
 export default function ReceiptsPage() {
@@ -15,7 +15,7 @@ export default function ReceiptsPage() {
         <div className="mb-6">
           <h1 className="font-display text-2xl font-bold text-fg sm:text-3xl">Receipts</h1>
           <p className="mt-1 text-sm text-fg-muted">
-            Every receipt is generated from a paid invoice — always in sync.
+            Every receipt is generated from a payment on an invoice — always in sync.
           </p>
         </div>
       </Reveal>
@@ -27,7 +27,7 @@ export default function ReceiptsPage() {
           </div>
           <p className="text-sm text-fg-muted">No receipts yet.</p>
           <p className="mt-1 text-xs text-fg-dim">
-            Open an invoice and mark it as paid to create one.
+            Open an invoice and record a payment to create one.
           </p>
           <Link href="/invoices" className="mt-5 inline-block rounded-lg px-4 py-2 text-sm font-semibold text-white tri-bg">
             Go to invoices
@@ -51,9 +51,15 @@ export default function ReceiptsPage() {
                     <div className="font-mono text-[11px] text-fg-dim">{r.number}</div>
                     <div className="mt-0.5 text-sm font-semibold text-fg">{r.to.name}</div>
                   </div>
-                  <span className="rounded-full border border-[#12a366]/25 bg-[#12a366]/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#0f9d63]">
-                    Paid
-                  </span>
+                  {isPartialReceipt(r) ? (
+                    <span className="rounded-full border border-[#3b82f6]/25 bg-[#3b82f6]/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#2563eb]">
+                      Partial
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-[#12a366]/25 bg-[#12a366]/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#0f9d63]">
+                      Paid
+                    </span>
+                  )}
                 </div>
                 <div className="mt-4 flex items-end justify-between">
                   <div className="text-[11px] text-fg-dim">

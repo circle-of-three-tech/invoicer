@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Receipt" ADD COLUMN "balanceDue" DOUBLE PRECISION,
+ADD COLUMN "invoiceTotal" DOUBLE PRECISION;

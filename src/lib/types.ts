@@ -12,7 +12,8 @@ export type Party = {
   phone: string;
 };
 
-export type InvoiceStatus = "draft" | "sent" | "paid";
+/** "partial" means at least one payment was recorded but a balance remains. */
+export type InvoiceStatus = "draft" | "sent" | "partial" | "paid";
 
 export type Invoice = {
   id: string;
@@ -53,6 +54,13 @@ export type Receipt = {
   method: PaymentMethod;
   reference: string;
   paidAt: string; // ISO
+  /**
+   * The invoice total and the balance left after this payment, frozen when the
+   * receipt is issued so it always reads the same. Absent on receipts issued
+   * before partial payments existed — those were all payments in full.
+   */
+  invoiceTotal?: number;
+  balanceDue?: number;
   from: Party;
   to: Party;
   createdAt: string;

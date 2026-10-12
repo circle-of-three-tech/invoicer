@@ -50,7 +50,7 @@ model PaymentDetail {
 model Invoice {
   id     String @id
   number String @unique
-  status String // "draft" | "sent" | "paid"
+  status String // "draft" | "sent" | "partial" | "paid"
 
   issueDate String
   dueDate   String
@@ -104,6 +104,10 @@ model Receipt {
   method        String
   reference     String @default("")
   paidAt        String
+
+  // Snapshot at issue time; null on receipts that predate partial payments.
+  invoiceTotal  Float?
+  balanceDue    Float?
 
   fromName    String
   fromEmail   String

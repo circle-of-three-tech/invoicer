@@ -8,7 +8,7 @@ import { useStore } from "@/lib/store";
 import { InvoiceDocument } from "@/components/documents";
 import { StatusPill, Field, inputCls } from "@/components/ui";
 import { Modal } from "@/components/Modal";
-import { formatDate, money, todayISO, totals } from "@/lib/format";
+import { formatDate, money, paymentProgress, roundMoney, todayISO } from "@/lib/format";
 import { activePaymentDetails } from "@/lib/payments";
 import type { PaymentMethod } from "@/lib/types";
 
@@ -25,7 +25,7 @@ const METHODS: PaymentMethod[] = [
 export default function InvoiceDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { getInvoice, company, deleteInvoice, createReceipt, sendInvoice, ready } =
+  const { getInvoice, company, receipts, deleteInvoice, createReceipt, sendInvoice, ready } =
     useStore();
   const inv = getInvoice(id);
   const [payOpen, setPayOpen] = useState(false);
@@ -45,7 +45,7 @@ export default function InvoiceDetail() {
   }
   if (!inv) return <div className="p-10 text-sm text-fg-dim">Loading…</div>;
 
-  const t = totals(inv);
+  const progress = paymentProgress(inv, receipts);
 
   const handleDelete = async () => {
     if (!confirm(`Delete ${inv.number}? This also removes any linked receipt.`)) return;
@@ -94,6 +94,22 @@ export default function InvoiceDetail() {
               Emailed to {inv.to.email} on {formatDate(inv.sentAt)}
             </p>
           )}
+          {inv.status === "partial" && (
+            <p className="mt-1 text-[11px] text-fg-dim">
+              {money(progress.paid, inv.currency)} paid ·{" "}
+              <span className="font-semibold text-fg">
+                {money(progress.balance, inv.currency)} outstanding
+              </span>
+              {inv.receiptId && (
+                <>
+                  {" · "}
+                  <Link href={`/receipts/${inv.receiptId}`} className="underline hover:text-fg-muted">
+                    latest receipt
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {inv.status !== "paid" ? (
@@ -101,7 +117,7 @@ export default function InvoiceDetail() {
               onClick={() => setPayOpen(true)}
               className="rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition tri-bg hover:opacity-90 glow"
             >
-              ✓ Mark paid & make receipt
+              {inv.status === "partial" ? "✓ Record payment" : "✓ Mark paid & make receipt"}
             </button>
           ) : (
             inv.receiptId && (
@@ -160,12 +176,13 @@ export default function InvoiceDetail() {
         invoice={inv}
         logoVersion={company.logoVersion}
         paymentDetails={activePaymentDetails(company)}
+        amountPaid={progress.paid}
       />
 
       <AnimatePresence>
         {payOpen && (
           <PaymentModal
-            defaultAmount={t.total}
+            balance={progress.balance}
             currency={inv.currency}
             onClose={() => setPayOpen(false)}
             onConfirm={async (data) => {
@@ -188,12 +205,13 @@ export default function InvoiceDetail() {
 }
 
 function PaymentModal({
-  defaultAmount,
+  balance,
   currency,
   onClose,
   onConfirm,
 }: {
-  defaultAmount: number;
+  /** What is still owed — the default amount, and the line between part and full. */
+  balance: number;
   currency: string;
   onClose: () => void;
   onConfirm: (data: {
@@ -203,13 +221,14 @@ function PaymentModal({
     paidAt: string;
   }) => void | Promise<void>;
 }) {
-  const [amount, setAmount] = useState(defaultAmount);
+  const [amount, setAmount] = useState(balance);
   const [method, setMethod] = useState<PaymentMethod>("Bank Transfer");
   const [reference, setReference] = useState("");
   const [paidAt, setPaidAt] = useState(todayISO());
   const [submitting, setSubmitting] = useState(false);
 
   const amountValid = Number.isFinite(amount) && amount > 0;
+  const partial = amountValid && roundMoney(amount) < balance;
 
   const submit = async () => {
     if (!amountValid || submitting) return;
@@ -242,6 +261,13 @@ function PaymentModal({
               onChange={(e) => setAmount(Number(e.target.value))}
             />
           </Field>
+          {partial && (
+            <div className="rounded-xl border border-[#3b82f6]/30 bg-[#3b82f6]/10 px-3 py-2 text-[12px] text-[#2563eb]">
+              This is a partial payment. A partial receipt will be issued and{" "}
+              <strong>{money(roundMoney(balance - amount), currency)}</strong> will stay
+              outstanding on the invoice.
+            </div>
+          )}
           <Field label="Payment method">
             <select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)}>
               {METHODS.map((m) => (
@@ -274,11 +300,11 @@ function PaymentModal({
             disabled={!amountValid || submitting}
             className="flex-1 rounded-xl py-2.5 text-sm font-semibold text-white transition tri-bg hover:opacity-90 disabled:opacity-50 glow"
           >
-            {submitting ? "Working…" : "Generate receipt →"}
+            {submitting ? "Working…" : partial ? "Generate partial receipt →" : "Generate receipt →"}
           </button>
         </div>
         <div className="mt-3 text-center text-[11px] text-fg-dim">
-          Marking as paid · {money(defaultAmount, currency)} due
+          {money(balance, currency)} outstanding · paying it all marks the invoice paid
         </div>
       </form>
     </Modal>

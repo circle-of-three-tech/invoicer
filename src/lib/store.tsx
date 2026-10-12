@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { Company, Invoice, Receipt, Snapshot } from "./types";
-import { addDaysISO, nextNumber, todayISO, uid } from "./format";
+import { addDaysISO, isPartialReceipt, nextNumber, todayISO, uid } from "./format";
 import * as api from "./actions";
 
 /**
@@ -181,14 +181,16 @@ export function StoreProvider({
         if (!result.ok) return result;
 
         const receipt = result.data;
+        // The server decides whether this settled the invoice; mirror it.
+        const settled = !isPartialReceipt(receipt);
         setState((s) => ({
           ...s,
           invoices: s.invoices.map((i) =>
             i.id === invoiceId
               ? {
                   ...i,
-                  status: "paid" as const,
-                  paidAt: data.paidAt,
+                  status: settled ? ("paid" as const) : ("partial" as const),
+                  paidAt: settled ? data.paidAt : undefined,
                   receiptId: receipt.id,
                 }
               : i,

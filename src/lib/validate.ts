@@ -134,7 +134,7 @@ export function isEmailAddress(value: string): boolean {
 
 /* ------------------------------- domain ---------------------------------- */
 
-const STATUSES: InvoiceStatus[] = ["draft", "sent", "paid"];
+const STATUSES: InvoiceStatus[] = ["draft", "sent", "partial", "paid"];
 const METHODS: PaymentMethod[] = [
   "Bank Transfer",
   "Card",

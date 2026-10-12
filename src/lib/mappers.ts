@@ -139,6 +139,8 @@ export function mapReceipt(row: DbReceipt): Receipt {
     method: row.method as PaymentMethod,
     reference: row.reference,
     paidAt: row.paidAt,
+    invoiceTotal: row.invoiceTotal ?? undefined,
+    balanceDue: row.balanceDue ?? undefined,
     from: {
       name: row.fromName,
       email: row.fromEmail,

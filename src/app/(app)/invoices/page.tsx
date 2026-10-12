@@ -9,7 +9,7 @@ import { StatusPill } from "@/components/ui";
 import { Reveal } from "@/components/motion";
 import type { InvoiceStatus } from "@/lib/types";
 
-const FILTERS: (InvoiceStatus | "all")[] = ["all", "draft", "sent", "paid"];
+const FILTERS: (InvoiceStatus | "all")[] = ["all", "draft", "sent", "partial", "paid"];
 
 export default function InvoicesPage() {
   const { invoices } = useStore();

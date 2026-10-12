@@ -6,7 +6,7 @@ import { prisma } from "./db";
 import { allowDemoData } from "./env";
 import { loadSnapshot, type Snapshot } from "./data";
 import { sendDocumentEmail } from "./email";
-import { nextNumber, numberPrefix } from "./format";
+import { nextNumber, numberPrefix, roundMoney, totals } from "./format";
 import {
   COMPANY_FIELDS,
   COMPANY_ID,
@@ -263,8 +263,14 @@ export async function createReceipt(
     const invoiceId = parseId(invoiceIdInput, "Invoice id");
     const payment = parsePayment(paymentInput);
 
-    const inv = await prisma.invoice.findUnique({ where: { id: invoiceId } });
+    const inv = await prisma.invoice.findUnique({
+      where: { id: invoiceId },
+      include: { items: true },
+    });
     if (!inv) return { ok: false, error: "That invoice no longer exists." };
+    if (inv.status === "paid") {
+      return { ok: false, error: "This invoice is already paid in full." };
+    }
 
     // Two payments recorded in the same millisecond would otherwise be handed
     // the same id, and the resulting collision is on `id` rather than `number`
@@ -279,6 +285,20 @@ export async function createReceipt(
     // Each retry re-reads it, so the sequence converges.
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
+        // Anything less than the outstanding balance is a partial payment: the
+        // invoice stays open and the receipt records what is still owed. Prior
+        // payments are re-read on each attempt alongside the receipt number.
+        const { _sum } = await prisma.receipt.aggregate({
+          where: { invoiceId: inv.id },
+          _sum: { amount: true },
+        });
+        const invoiceTotal = roundMoney(totals(inv).total);
+        const balanceDue = Math.max(
+          roundMoney(invoiceTotal - (_sum.amount ?? 0) - payment.amount),
+          0,
+        );
+        const settled = balanceDue === 0;
+
         const [receipt] = await prisma.$transaction([
           prisma.receipt.create({
             data: {
@@ -291,6 +311,8 @@ export async function createReceipt(
               method: payment.method,
               reference: payment.reference,
               paidAt: payment.paidAt,
+              invoiceTotal,
+              balanceDue,
               fromName: inv.fromName,
               fromEmail: inv.fromEmail,
               fromAddress: inv.fromAddress,
@@ -304,7 +326,12 @@ export async function createReceipt(
           }),
           prisma.invoice.update({
             where: { id: inv.id },
-            data: { status: "paid", paidAt: payment.paidAt, receiptId: id },
+            data: {
+              status: settled ? "paid" : "partial",
+              paidAt: settled ? payment.paidAt : null,
+              // Always the latest receipt, so the invoice links to its newest.
+              receiptId: id,
+            },
           }),
         ]);
 
@@ -354,7 +381,7 @@ export async function sendInvoice(input: unknown): Promise<ActionResult> {
     const quotaError = checkSendQuota(invoiceId);
     if (quotaError) return { ok: false, error: quotaError };
 
-    const [row, companyRow] = await Promise.all([
+    const [row, companyRow, payments] = await Promise.all([
       prisma.invoice.findUnique({
         where: { id: invoiceId },
         include: { items: { orderBy: { position: "asc" } } },
@@ -362,6 +389,11 @@ export async function sendInvoice(input: unknown): Promise<ActionResult> {
       prisma.company.findUnique({
         where: { id: COMPANY_ID },
         select: COMPANY_FIELDS,
+      }),
+      // A partly-paid invoice is re-sent to chase the balance, so show it.
+      prisma.receipt.aggregate({
+        where: { invoiceId },
+        _sum: { amount: true },
       }),
     ]);
     if (!row) return { ok: false, error: "Invoice not found." };
@@ -372,6 +404,7 @@ export async function sendInvoice(input: unknown): Promise<ActionResult> {
     const result = await sendDocumentEmail({
       kind: "invoice",
       invoice,
+      amountPaid: payments._sum.amount ?? 0,
       company: companyRow ? mapCompany(companyRow) : { ...DEFAULT_COMPANY },
     });
     if (!result.ok) return result;

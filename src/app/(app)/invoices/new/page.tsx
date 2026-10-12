@@ -65,7 +65,10 @@ function Builder() {
     if (saving) return;
     setSaving(true);
     setError(null);
-    const result = await upsertInvoice({ ...inv, status });
+    // Payment status is owned by recorded receipts, so editing a paid or
+    // part-paid invoice must not knock it back to draft/sent.
+    const paymentStatus = inv.status === "paid" || inv.status === "partial";
+    const result = await upsertInvoice({ ...inv, status: paymentStatus ? inv.status : status });
     setSaving(false);
     if (result.ok) {
       router.push(`/invoices/${inv.id}`);

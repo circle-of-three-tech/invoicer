@@ -3,7 +3,7 @@ import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import type { Company, Invoice, Receipt } from "./types";
 import { smtpConfig } from "./env";
-import { formatDate, lineTotal, money, totals } from "./format";
+import { formatDate, isPartialReceipt, lineTotal, money, roundMoney, totals } from "./format";
 import { activePaymentDetails, paymentKind } from "./payments";
 import { isEmailAddress } from "./validate";
 
@@ -117,8 +117,9 @@ function paymentsHtml(company: Company, accentHex: string) {
   </div>`;
 }
 
-function invoiceHtml(inv: Invoice, company: Company, accentHex: string) {
+function invoiceHtml(inv: Invoice, company: Company, accentHex: string, amountPaid = 0) {
   const t = totals(inv);
+  const balance = Math.max(roundMoney(t.total - amountPaid), 0);
   const rows = inv.items
     .map(
       (it) => `<tr>
@@ -170,7 +171,13 @@ function invoiceHtml(inv: Invoice, company: Company, accentHex: string) {
         ${totalRow("Subtotal", money(t.sub, inv.currency))}
         ${t.discount ? totalRow("Discount", `− ${money(t.discount, inv.currency)}`) : ""}
         ${t.tax ? totalRow(`Tax (${inv.taxRate}%)`, money(t.tax, inv.currency)) : ""}
-        ${totalRow("Total due", money(t.total, inv.currency), true)}
+        ${
+          amountPaid > 0
+            ? totalRow("Total", money(t.total, inv.currency)) +
+              totalRow("Amount paid", `− ${money(amountPaid, inv.currency)}`) +
+              totalRow("Balance due", money(balance, inv.currency), true)
+            : totalRow("Total due", money(t.total, inv.currency), true)
+        }
       </tfoot>
     </table>
     ${inv.status === "paid" ? "" : paymentsHtml(company, accentHex)}
@@ -181,6 +188,7 @@ function invoiceHtml(inv: Invoice, company: Company, accentHex: string) {
 }
 
 function receiptHtml(rc: Receipt, company: Company, accentHex: string) {
+  const partial = isPartialReceipt(rc);
   return shell(
     `${company.name} · Receipt ${rc.number}`,
     `
@@ -195,15 +203,23 @@ function receiptHtml(rc: Receipt, company: Company, accentHex: string) {
       </div>
     </div>
     <div style="margin:24px 0;padding:20px;border-radius:12px;background:${accentHex};color:#ffffff;text-align:center;">
-      <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;">Amount paid</div>
+      <div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;">${partial ? "Partial payment" : "Amount paid"}</div>
       <div style="font-size:30px;font-weight:800;margin-top:4px;">${money(rc.amount, rc.currency)}</div>
     </div>
-    <p style="font-size:14px;color:#4a5160;">Hi ${esc(rc.to.name || "there")}, thank you — your payment has been received.</p>
+    <p style="font-size:14px;color:#4a5160;">Hi ${esc(rc.to.name || "there")}, thank you — your payment has been received.${
+      partial ? ` A balance of <strong>${money(rc.balanceDue ?? 0, rc.currency)}</strong> remains on invoice ${esc(rc.invoiceNumber)}.` : ""
+    }</p>
     <table style="width:100%;margin:16px 0;font-size:13px;">
       <tr><td style="padding:8px 0;color:#9aa0ad;">Receipt for invoice</td><td style="padding:8px 0;text-align:right;font-weight:600;">${esc(rc.invoiceNumber)}</td></tr>
       <tr><td style="padding:8px 0;color:#9aa0ad;">Payment method</td><td style="padding:8px 0;text-align:right;">${esc(rc.method)}</td></tr>
       ${rc.reference ? `<tr><td style="padding:8px 0;color:#9aa0ad;">Reference</td><td style="padding:8px 0;text-align:right;">${esc(rc.reference)}</td></tr>` : ""}
       <tr><td style="padding:8px 0;color:#9aa0ad;">Date paid</td><td style="padding:8px 0;text-align:right;">${formatDate(rc.paidAt)}</td></tr>
+      ${
+        partial
+          ? `<tr><td style="padding:8px 0;color:#9aa0ad;">Invoice total</td><td style="padding:8px 0;text-align:right;">${money(rc.invoiceTotal ?? 0, rc.currency)}</td></tr>
+      <tr><td style="padding:8px 0;color:#9aa0ad;">Balance remaining</td><td style="padding:8px 0;text-align:right;font-weight:700;">${money(rc.balanceDue ?? 0, rc.currency)}</td></tr>`
+          : ""
+      }
     </table>
     <table style="width:100%;margin-top:16px;"><tr>
       <td style="vertical-align:top;width:50%;">${partyBlock("From", rc.from.name, rc.from.email, rc.from.address)}</td>
@@ -232,7 +248,7 @@ const ACCENT_HEX: Record<string, string> = {
 /* -------------------------------------------------------------------------- */
 
 type SendArgs =
-  | { kind: "invoice"; invoice: Invoice; company: Company }
+  | { kind: "invoice"; invoice: Invoice; company: Company; amountPaid?: number }
   | { kind: "receipt"; receipt: Receipt; company: Company };
 
 export type SendOutcome = { ok: true } | { ok: false; error: string };
@@ -255,7 +271,7 @@ export async function sendDocumentEmail(args: SendArgs): Promise<SendOutcome> {
     const accent = ACCENT_HEX[args.invoice.accent] ?? ACCENT_HEX.iris;
     to = args.invoice.to.email;
     subject = `Invoice ${args.invoice.number} from ${args.company.name}`;
-    html = invoiceHtml(args.invoice, args.company, accent);
+    html = invoiceHtml(args.invoice, args.company, accent, args.amountPaid);
   } else {
     const accent = ACCENT_HEX[args.company.accent] ?? ACCENT_HEX.iris;
     to = args.receipt.to.email;
