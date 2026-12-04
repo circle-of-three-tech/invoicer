@@ -25,7 +25,13 @@ function getClient(): Resend | null {
 function fromAddress(company: Company) {
   // Resend only sends from domains verified in your account. Without one,
   // onboarding@resend.dev works but only delivers to your own Resend email.
-  const email = resendConfig().from || "onboarding@resend.dev";
+  // MAIL_FROM may be a bare address or "Name <address>"; keep only the address,
+  // since the display name comes from the company sending the document.
+  const configured = resendConfig().from?.trim();
+  const email =
+    configured?.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ??
+    configured ??
+    "onboarding@resend.dev";
   // The display name lands inside a quoted string, so strip characters that
   // would terminate it or inject an extra header.
   const name = company.name.replace(/["\\\r\n]/g, " ").trim();
