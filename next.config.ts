@@ -37,7 +37,6 @@ const nextConfig: NextConfig = {
     // bundle to the parts it actually uses.
     optimizePackageImports: ["framer-motion"],
   },
-  serverExternalPackages: ["nodemailer"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

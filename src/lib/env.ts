@@ -52,16 +52,9 @@ export function appPassword(): string {
 /** Session lifetime — long enough to be convenient, short enough to expire. */
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
-export function smtpConfig() {
-  const port = Number(process.env.SMTP_PORT || 587);
+export function resendConfig() {
   return {
-    host: optional("SMTP_HOST"),
-    port,
-    user: optional("SMTP_USER"),
-    pass: optional("SMTP_PASS"),
-    secure: process.env.SMTP_SECURE
-      ? process.env.SMTP_SECURE === "true"
-      : port === 465,
+    apiKey: optional("RESEND_API_KEY"),
     from: optional("MAIL_FROM"),
   };
 }

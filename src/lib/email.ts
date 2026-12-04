@@ -1,52 +1,31 @@
 import "server-only";
-import nodemailer from "nodemailer";
-import type { Transporter } from "nodemailer";
+import { Resend } from "resend";
 import type { Company, Invoice, Receipt } from "./types";
-import { smtpConfig } from "./env";
+import { resendConfig } from "./env";
 import { formatDate, isPartialReceipt, lineTotal, money, roundMoney, totals } from "./format";
 import { activePaymentDetails, paymentKind } from "./payments";
 import { isEmailAddress } from "./validate";
 
 /* -------------------------------------------------------------------------- */
-/*  SMTP transport (configured via env — see .env.example / README)            */
+/*  Resend client (configured via env — see .env.example / README)             */
 /* -------------------------------------------------------------------------- */
 
-// Creating a transport opens a TLS handshake, so it is built once and reused.
-// Fluid Compute keeps instances warm, which makes a pooled connection the
-// difference between ~1s and ~50ms on repeat sends.
+// Built once per warm instance and reused across requests.
 const globalForMail = globalThis as unknown as {
-  mailTransport?: Transporter | null;
+  resendClient?: Resend | null;
 };
 
-function getTransport(): Transporter | null {
-  if (globalForMail.mailTransport !== undefined) return globalForMail.mailTransport;
-
-  const { host, port, user, pass, secure } = smtpConfig();
-  if (!host || !user || !pass) {
-    globalForMail.mailTransport = null;
-    return null;
-  }
-
-  globalForMail.mailTransport = nodemailer.createTransport({
-    host,
-    port,
-    // Port 465 is implicit TLS; 587/other use STARTTLS. Allow an override.
-    secure,
-    auth: { user, pass },
-    pool: true,
-    maxConnections: 2,
-    // Without these a hung SMTP server would hold the function open until the
-    // platform timeout, turning one bad send into a stuck request.
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-  });
-  return globalForMail.mailTransport;
+function getClient(): Resend | null {
+  if (globalForMail.resendClient !== undefined) return globalForMail.resendClient;
+  const { apiKey } = resendConfig();
+  globalForMail.resendClient = apiKey ? new Resend(apiKey) : null;
+  return globalForMail.resendClient;
 }
 
 function fromAddress(company: Company) {
-  const { from, user } = smtpConfig();
-  const email = from || user || company.email;
+  // Resend only sends from domains verified in your account. Without one,
+  // onboarding@resend.dev works but only delivers to your own Resend email.
+  const email = resendConfig().from || "onboarding@resend.dev";
   // The display name lands inside a quoted string, so strip characters that
   // would terminate it or inject an extra header.
   const name = company.name.replace(/["\\\r\n]/g, " ").trim();
@@ -254,12 +233,11 @@ type SendArgs =
 export type SendOutcome = { ok: true } | { ok: false; error: string };
 
 export async function sendDocumentEmail(args: SendArgs): Promise<SendOutcome> {
-  const transport = getTransport();
-  if (!transport) {
+  const resend = getClient();
+  if (!resend) {
     return {
       ok: false,
-      error:
-        "Email is not configured. Set SMTP_HOST, SMTP_USER and SMTP_PASS.",
+      error: "Email is not configured. Set RESEND_API_KEY.",
     };
   }
 
@@ -284,20 +262,25 @@ export async function sendDocumentEmail(args: SendArgs): Promise<SendOutcome> {
   }
 
   try {
-    await transport.sendMail({
+    const { error } = await resend.emails.send({
       from: fromAddress(args.company),
       to,
+      // Replies go to the business, not the sending domain.
+      ...(isEmailAddress(args.company.email) ? { replyTo: args.company.email } : {}),
       subject,
       html,
       // A plain-text part keeps the message out of spam filters that penalise
       // HTML-only mail, and gives text-mode clients something to show.
       text: htmlToText(html),
     });
+    if (error) {
+      console.error("[email] Resend rejected send", error);
+      return { ok: false, error: "The email could not be sent. Check the Resend settings." };
+    }
     return { ok: true };
   } catch (err) {
     console.error("[email] send failed", err);
-    // SMTP errors can name the host and credentials, so keep them server-side.
-    return { ok: false, error: "The email could not be sent. Check the SMTP settings." };
+    return { ok: false, error: "The email could not be sent. Check the Resend settings." };
   }
 }
 

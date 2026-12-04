@@ -355,7 +355,7 @@ export async function createReceipt(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Sending burns a real SMTP quota and lands in someone's inbox, so it is capped
+ * Sending burns real Resend quota and lands in someone's inbox, so it is capped
  * twice: per document (no accidental double-sends or resend loops) and overall
  * (the mailbox cannot be turned into a relay by a stolen session).
  */

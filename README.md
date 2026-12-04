@@ -16,7 +16,7 @@ matching receipt is created instantly.
   documents together.
 - **Print / PDF** — every document prints cleanly (use your browser's *Save as PDF*).
 - **Email to clients** — send a styled invoice or receipt straight to the client's inbox
-  (Nodemailer over SMTP) from the document's action bar.
+  (via Resend) from the document's action bar.
 - **Postgres record-keeping** — invoices, receipts, and your business profile persist in
   Prisma Postgres as the source of truth. Pages are server-rendered with their data already
   in place, so there is no empty first paint and no load waterfall.
@@ -68,19 +68,17 @@ npm run db:baseline   # marks 0_init as already applied
 
 New databases just need `npm run db:deploy`.
 
-## Email (Nodemailer / SMTP)
+## Email (Resend)
 
 Sending is configured via env vars in `.env.local`. Until they're set, the app runs fine and
 the "Email to client" buttons report that email isn't configured.
 
 | Var | Example | Notes |
 |-----|---------|-------|
-| `SMTP_HOST` | `smtp.gmail.com` | Your SMTP server |
-| `SMTP_PORT` | `587` | `465` for implicit TLS |
-| `SMTP_USER` | `you@gmail.com` | SMTP username |
-| `SMTP_PASS` | `abcd efgh ijkl mnop` | Gmail requires an [App Password](https://myaccount.google.com/apppasswords) |
-| `SMTP_SECURE` | `false` | `true` only for port 465 |
-| `MAIL_FROM` | `you@gmail.com` | Optional; defaults to `SMTP_USER` |
+| `RESEND_API_KEY` | `re_123…` | Create one at [resend.com/api-keys](https://resend.com/api-keys) |
+| `MAIL_FROM` | `billing@yourdomain.com` | Must be on a [verified domain](https://resend.com/domains); defaults to `onboarding@resend.dev`, which only delivers to your own Resend email |
+
+Replies go to the company email set in Settings.
 
 For production, add the same variables with `vercel env add`.
 
@@ -142,7 +140,7 @@ invisible to a monitor and caps what an unauthenticated flood can cost.
   lengths, numeric ranges, allowed currencies and accents, and a 256 KB cap on logo uploads
   (SVG rejected, since it is active content).
 - Internal errors are logged server-side; clients get a generic message rather than SQL or
-  SMTP detail.
+  email-provider detail.
 - The demo seed no longer runs on page load, so a real deployment never grows invented invoices.
 - Currency and date formatting is pinned to one locale. Documents render on the server and
   hydrate on the client, so leaving it to the runtime default would make a German or British
@@ -180,11 +178,11 @@ Without that distinction, saving any other profile field would silently erase th
   `session.ts` / `session-token.ts` (auth), `rate-limit.ts`, `validate.ts` (input parsing),
   `db.ts` (Prisma client), `data.ts` (server-side reads), `mappers.ts` (row ↔ domain),
   `actions.ts` (server actions), `store.tsx` (client cache, server-seeded),
-  `email.ts` (Nodemailer + HTML templates), `seed.ts` (opt-in demo data)
+  `email.ts` (Resend + HTML templates), `seed.ts` (opt-in demo data)
 - `prisma/schema.prisma` + `prisma.config.ts` — data model and Prisma 7 CLI config
 - `src/components/` — `Shell`, `Backdrop`, `Logo`, `documents.tsx` (invoice/receipt paper), motion + ui helpers
 - `src/app/(app)/` — the authenticated shell: dashboard, `invoices` (list / `new` builder /
   `[id]` detail), `receipts` (list / `[id]`), `settings`
 - `src/app/login/` — sign-in, outside the shell; `src/proxy.ts` — the auth gate
 
-Built with Next.js 16 (App Router), React 19, Prisma Postgres, Nodemailer, Tailwind CSS v4, and Framer Motion.
+Built with Next.js 16 (App Router), React 19, Prisma Postgres, Resend, Tailwind CSS v4, and Framer Motion.

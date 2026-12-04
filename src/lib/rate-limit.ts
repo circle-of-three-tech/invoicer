@@ -5,7 +5,7 @@ import "server-only";
  *
  * Scoped to a single server instance, which is the right trade-off here: it
  * costs nothing, needs no extra service, and its job is to blunt password
- * guessing and stop the SMTP account being used as an open relay. If the app
+ * guessing and stop the Resend account being used as an open relay. If the app
  * ever scales past a handful of instances, swap the map for a shared store.
  */
 
