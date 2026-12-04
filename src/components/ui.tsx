@@ -1,5 +1,7 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
+import { formatDate, formatDateTime } from "@/lib/format";
 import type { InvoiceStatus } from "@/lib/types";
 
 export function StatusPill({ status }: { status: InvoiceStatus }) {
@@ -61,3 +63,87 @@ export function Field({
 
 export const inputCls =
   "w-full rounded-xl border border-black/10 bg-black/[0.03] px-3.5 py-2.5 text-sm text-fg outline-none transition placeholder:text-fg-dim focus:border-iris/60 focus:bg-black/[0.05] focus:ring-2 focus:ring-iris/20";
+
+const subscribeNoop = () => () => {};
+
+/**
+ * A creation/payment timestamp. The server renders the date alone; the time of
+ * day appears once hydrated, so it is in the viewer's own time zone without a
+ * hydration mismatch.
+ */
+export function Timestamp({ iso, className }: { iso: string; className?: string }) {
+  const hydrated = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
+  return (
+    <time dateTime={iso} title={iso} className={className}>
+      {hydrated ? formatDateTime(iso) : formatDate(iso)}
+    </time>
+  );
+}
+
+export function SearchInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div className="relative w-full sm:w-64">
+      <svg
+        aria-hidden
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-dim"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-3.5-3.5" />
+      </svg>
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="w-full rounded-xl border border-black/10 bg-black/[0.03] py-2 pl-9 pr-3 text-sm text-fg outline-none transition placeholder:text-fg-dim focus:border-iris/60"
+      />
+    </div>
+  );
+}
+
+export function SortSelect<K extends string>({
+  value,
+  onChange,
+  options,
+}: {
+  value: K;
+  onChange: (v: K) => void;
+  options: Record<K, string>;
+}) {
+  return (
+    <label className="flex shrink-0 items-center gap-2 text-xs text-fg-dim">
+      Sort
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as K)}
+        className="rounded-xl border border-black/10 bg-black/[0.03] px-3 py-2 text-sm text-fg outline-none transition focus:border-iris/60"
+      >
+        {(Object.keys(options) as K[]).map((k) => (
+          <option key={k} value={k}>
+            {options[k]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

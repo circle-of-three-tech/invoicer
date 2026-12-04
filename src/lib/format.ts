@@ -91,6 +91,33 @@ export function formatDate(iso: string) {
   return dateFormatter.format(d);
 }
 
+const dateTimeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/**
+ * Date and time of day, in the viewer's time zone. Because the zone differs
+ * between server and browser, render this through `<Timestamp>`, which only
+ * shows the time once it is running in the browser.
+ */
+export function formatDateTime(iso: string) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return dateTimeFormatter.format(d);
+}
+
+/** Case-insensitive match of a query against any of the given fields. */
+export function matchesQuery(query: string, fields: (string | undefined)[]) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return fields.some((f) => f?.toLowerCase().includes(q));
+}
+
 export function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }

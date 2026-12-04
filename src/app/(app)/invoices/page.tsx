@@ -4,28 +4,53 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useStore } from "@/lib/store";
-import { formatDate, money, totals } from "@/lib/format";
-import { StatusPill } from "@/components/ui";
+import { formatDate, matchesQuery, money, totals } from "@/lib/format";
+import { SearchInput, SortSelect, StatusPill, Timestamp } from "@/components/ui";
 import { Reveal } from "@/components/motion";
-import type { InvoiceStatus } from "@/lib/types";
+import type { Invoice, InvoiceStatus } from "@/lib/types";
 
 const FILTERS: (InvoiceStatus | "all")[] = ["all", "draft", "sent", "partial", "paid"];
+
+const SORTS = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  due: "Due date (soonest)",
+  amountDesc: "Amount (high → low)",
+  amountAsc: "Amount (low → high)",
+  client: "Client (A → Z)",
+  number: "Number",
+} as const;
+type SortKey = keyof typeof SORTS;
+
+type Row = { inv: Invoice; total: number };
+
+const COMPARE: Record<SortKey, (a: Row, b: Row) => number> = {
+  newest: (a, b) => b.inv.createdAt.localeCompare(a.inv.createdAt),
+  oldest: (a, b) => a.inv.createdAt.localeCompare(b.inv.createdAt),
+  due: (a, b) => a.inv.dueDate.localeCompare(b.inv.dueDate),
+  amountDesc: (a, b) => b.total - a.total,
+  amountAsc: (a, b) => a.total - b.total,
+  client: (a, b) =>
+    a.inv.to.name.localeCompare(b.inv.to.name, undefined, { sensitivity: "base" }),
+  number: (a, b) => a.inv.number.localeCompare(b.inv.number, undefined, { numeric: true }),
+};
 
 export default function InvoicesPage() {
   const { invoices } = useStore();
   const [filter, setFilter] = useState<InvoiceStatus | "all">("all");
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
 
-  const filtered = useMemo(() => {
-    return invoices.filter((i) => {
-      const okStatus = filter === "all" || i.status === filter;
-      const okQ =
-        !q ||
-        i.number.toLowerCase().includes(q.toLowerCase()) ||
-        i.to.name.toLowerCase().includes(q.toLowerCase());
-      return okStatus && okQ;
-    });
-  }, [invoices, filter, q]);
+  const rows = useMemo(() => {
+    return invoices
+      .filter(
+        (i) =>
+          (filter === "all" || i.status === filter) &&
+          matchesQuery(q, [i.number, i.to.name, i.to.email, i.notes]),
+      )
+      .map((inv) => ({ inv, total: totals(inv).total }))
+      .sort(COMPARE[sort]);
+  }, [invoices, filter, q, sort]);
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -67,29 +92,28 @@ export default function InvoicesPage() {
             </button>
           ))}
         </div>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search client or number…"
-          className="w-full rounded-xl border border-black/10 bg-black/[0.03] px-3.5 py-2 text-sm text-fg outline-none transition placeholder:text-fg-dim focus:border-iris/60 sm:w-64"
-        />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <SearchInput value={q} onChange={setQ} placeholder="Search client, email or number…" />
+          <SortSelect value={sort} onChange={setSort} options={SORTS} />
+        </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="rounded-3xl border border-black/[0.07] py-16 text-center glass">
           <p className="text-sm text-fg-dim">No invoices match.</p>
         </div>
       ) : (
         <div className="overflow-hidden rounded-3xl border border-black/[0.07] glass">
-          <div className="hidden grid-cols-[1.4fr_1fr_1fr_0.9fr_auto] gap-4 border-b border-black/[0.06] px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-fg-dim sm:grid">
+          <div className="hidden grid-cols-[1.4fr_1fr_1.2fr_0.9fr_0.9fr_auto] gap-4 border-b border-black/[0.06] px-5 py-3 text-[11px] font-semibold uppercase tracking-wider text-fg-dim sm:grid">
             <div>Client</div>
             <div>Number</div>
+            <div>Created</div>
             <div>Due</div>
             <div className="text-right">Total</div>
             <div className="text-right">Status</div>
           </div>
           <AnimatePresence initial={false}>
-            {filtered.map((inv, i) => (
+            {rows.map(({ inv, total }, i) => (
               <motion.div
                 key={inv.id}
                 layout
@@ -100,22 +124,28 @@ export default function InvoicesPage() {
               >
                 <Link
                   href={`/invoices/${inv.id}`}
-                  className="grid grid-cols-2 gap-2 border-b border-black/[0.05] px-5 py-4 transition hover:bg-black/[0.03] sm:grid-cols-[1.4fr_1fr_1fr_0.9fr_auto] sm:items-center sm:gap-4"
+                  className="grid grid-cols-2 gap-2 border-b border-black/[0.05] px-5 py-4 transition hover:bg-black/[0.03] sm:grid-cols-[1.4fr_1fr_1.2fr_0.9fr_0.9fr_auto] sm:items-center sm:gap-4"
                 >
                   <div className="col-span-2 sm:col-span-1">
                     <div className="text-sm font-medium text-fg">
                       {inv.to.name || "Untitled client"}
                     </div>
-                    <div className="text-[11px] text-fg-dim sm:hidden">{inv.number}</div>
+                    <div className="text-[11px] text-fg-dim sm:hidden">
+                      {inv.number} · <Timestamp iso={inv.createdAt} />
+                    </div>
                   </div>
                   <div className="hidden font-mono text-xs text-fg-muted sm:block">
                     {inv.number}
                   </div>
+                  <Timestamp
+                    iso={inv.createdAt}
+                    className="hidden text-xs text-fg-muted sm:block"
+                  />
                   <div className="hidden text-xs text-fg-muted sm:block">
                     {formatDate(inv.dueDate)}
                   </div>
                   <div className="font-mono text-sm font-semibold text-fg sm:text-right">
-                    {money(totals(inv).total, inv.currency)}
+                    {money(total, inv.currency)}
                   </div>
                   <div className="flex justify-end">
                     <StatusPill status={inv.status} />
